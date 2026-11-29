@@ -12,6 +12,10 @@ Clone https://github.com/CrackerHacker451/Boostkar-.git and open the root projec
 - Choose a game, start an overlay-free or optional floating session, and compare the last two sessions for that package. Samples every 15 seconds include battery temperature (not CPU temperature), available RAM, and Android thermal status. Stop from the notification or Gaming tab to save. A session may include time outside the game; no automatic game detection. Scans yield while the session is active. Home refresh reduced to 30 seconds.
 - Real frame capture and optional OS Game Mode requests using a separate desktop Python helper. This requires authorized ADB, not root or an in-app privileged service. No game data modification. Game Mode availability and effect depend on OEM and title.
 
+### Battle voice assistant
+
+Opt in from Gaming → Set battle assistant voice (English or Hindi). The next session uses installed local Android text-to-speech voices only, if available. Device warnings are automatic (thermal, low RAM, low battery), sampled every 15 seconds with a 60-second warning cooldown. With the optional overlay, manually select low health, low ammo, squad or safe zone to hear a short tactical reminder. Mute in the panel or end the session to release speech resources. No microphone, screen capture, automatic enemy recognition, automatic firing, or game control. Tactical tips are based on user-selected context, not inferred HUD state. Install an offline speech voice in Android settings if required. Physical-device speech, audio mixing and performance need testing.
+
 ### A/B performance test
 
 Install Android Platform Tools, enable USB debugging, connect and authorize your own phone. Use Python 3 and replace the example package with the actual game package. Only one ADB device should be connected.
