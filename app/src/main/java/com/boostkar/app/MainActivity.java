@@ -53,6 +53,9 @@ public class MainActivity extends Activity {
         if(!GamingOverlayService.active){
             action("Choose game & start session",this::chooseGame);
         }else action("End session & save report",()->{stopService(new Intent(this,GamingOverlayService.class));handler.postDelayed(this::render,500);});
+        String voiceMode=SmartAdvisor.prefs(this).getString("battle_voice","off");
+        section("Battle voice assistant",("off".equals(voiceMode)?"Off":"hi".equals(voiceMode)?"Hindi":"English")+" • automatic device alerts and user-selected tactical tips. Requires an installed offline speech voice; no game screen analysis. Changes apply to the next session.");
+        action("Set battle assistant voice",this::chooseBattleVoice);
         section("Preparation",d.advice());
         section("Current device state","Thermal: "+d.thermalLabel()+"\nDisplay: "+String.format(Locale.US,"%.0f Hz (not FPS)",d.refresh)+"\nBattery Saver: "+(d.powerSaver?"On":"Off"));
         action("Select advice profile",this::chooseProfile);
@@ -62,6 +65,13 @@ public class MainActivity extends Activity {
         action("Do Not Disturb settings",()->settings("android.settings.ZEN_MODE_SETTINGS"));
         action("Compare game session reports",this::chooseReport);
         section("Measurement integrity","No fabricated FPS. For actual game frame timing use Android Platform Tools and SurfaceFlinger or Perfetto. Gaming sessions defer Boostkar's scheduled scans. Overlay-free mode avoids drawing over games.");
+    }
+    private void chooseBattleVoice(){
+        String[] labels={"Off","English (offline)","Hindi (offline)"};
+        String[] values={"off","en","hi"};
+        new android.app.AlertDialog.Builder(this).setTitle("Battle assistant voice").setItems(labels,(dialog,i)->{
+            SmartAdvisor.prefs(this).edit().putString("battle_voice",values[i]).apply();render();
+        }).show();
     }
     private void chooseGame(){
         if(busy){Toast.makeText(this,"Finish the current file inspection first",Toast.LENGTH_SHORT).show();return;}
