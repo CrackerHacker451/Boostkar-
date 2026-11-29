@@ -56,6 +56,9 @@ public class MainActivity extends Activity {
         String voiceMode=SmartAdvisor.prefs(this).getString("battle_voice","off");
         section("Battle voice assistant",("off".equals(voiceMode)?"Off":"hi".equals(voiceMode)?"Hindi":"English")+" • automatic device alerts and user-selected tactical tips. Requires an installed offline speech voice; no game screen analysis. Changes apply to the next session.");
         action("Set battle assistant voice",this::chooseBattleVoice);
+        section("Adaptive training",LearningProfile.summary(this));
+        action("Open training arena",()->open(new Intent(this,TrainingArenaActivity.class)));
+        action("Reset learned profiles",()->new android.app.AlertDialog.Builder(this).setTitle("Reset learning?").setMessage("Erase adaptive training and per-game thermal learning. Existing session reports are retained.").setPositiveButton("Reset",(x,y)->{LearningProfile.reset(this);render();}).setNegativeButton("Cancel",null).show());
         section("Preparation",d.advice());
         section("Current device state","Thermal: "+d.thermalLabel()+"\nDisplay: "+String.format(Locale.US,"%.0f Hz (not FPS)",d.refresh)+"\nBattery Saver: "+(d.powerSaver?"On":"Off"));
         action("Select advice profile",this::chooseProfile);
