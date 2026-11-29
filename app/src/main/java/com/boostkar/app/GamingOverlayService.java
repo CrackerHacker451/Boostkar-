@@ -23,30 +23,34 @@ public class GamingOverlayService extends Service {
     private WindowManager.LayoutParams lp;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private long started;
-    private boolean expanded;
+    private boolean expanded, overlay;
+    private SessionTelemetry telemetry;
     private final Runnable tick=new Runnable(){public void run(){
-        if(!Settings.canDrawOverlays(GamingOverlayService.this)){stopSelf();return;}
+        if(overlay&&!Settings.canDrawOverlays(GamingOverlayService.this)){stopSelf();return;}
+        if(telemetry!=null)telemetry.sample(new DeviceStats(GamingOverlayService.this,wm.getDefaultDisplay().getRefreshRate()));
         if(expanded)refresh();
-        handler.postDelayed(this,5000);
+        handler.postDelayed(this,15000);
     }};
     @Override public IBinder onBind(Intent i){return null;}
     @Override public int onStartCommand(Intent intent,int flags,int startId){
         if(intent!=null&&STOP.equals(intent.getAction())){stopSelf();return START_NOT_STICKY;}
         if(active)return START_NOT_STICKY;
-        if(!Settings.canDrawOverlays(this)){stopSelf();return START_NOT_STICKY;}
+        overlay=intent==null||intent.getBooleanExtra("overlay",true);
+        if(overlay&&!Settings.canDrawOverlays(this)){stopSelf();return START_NOT_STICKY;}
         try{
             NotificationManager nm=getSystemService(NotificationManager.class);
             nm.createNotificationChannel(new NotificationChannel("gaming","Gaming session",NotificationManager.IMPORTANCE_LOW));
             PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,GamingOverlayService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
             PendingIntent open=PendingIntent.getActivity(this,2,new Intent(this,MainActivity.class).putExtra("page","Gaming").addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
             Notification n=new Notification.Builder(this,"gaming").setSmallIcon(android.R.drawable.ic_dialog_info)
-                    .setContentTitle("Boostkar gaming panel").setContentText("Tap to open Boostkar, or stop the session.")
+                    .setContentTitle("Boostkar gaming session").setContentText("Tap to open Boostkar, or stop the session.")
                     .setContentIntent(open).setOngoing(true).addAction(new Notification.Action.Builder(null,"Stop",stop).build()).build();
             if(Build.VERSION.SDK_INT>=34)startForeground(2704,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
             else startForeground(2704,n);
             wm=getSystemService(WindowManager.class);
             started=SystemClock.elapsedRealtime();
-            createPanel();
+            telemetry=new SessionTelemetry(intent==null?null:intent.getStringExtra("game"));
+            if(overlay)createPanel();
             active=true;
             handler.post(tick);
         }catch(RuntimeException e){stopSelf();}
@@ -129,6 +133,7 @@ public class GamingOverlayService extends Service {
     @Override public void onDestroy(){
         handler.removeCallbacksAndMessages(null);
         if(active&&started>0)SmartAdvisor.prefs(this).edit().putLong("last_session_seconds",(SystemClock.elapsedRealtime()-started)/1000).apply();
+        if(telemetry!=null)telemetry.finish(this);
         active=false;
         if(panel!=null&&wm!=null){try{wm.removeView(panel);}catch(RuntimeException ignored){}}
         stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
