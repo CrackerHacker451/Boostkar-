@@ -25,9 +25,12 @@ public class GamingOverlayService extends Service {
     private long started;
     private boolean expanded, overlay;
     private SessionTelemetry telemetry;
+    private BattleVoice voice;
     private final Runnable tick=new Runnable(){public void run(){
         if(overlay&&!Settings.canDrawOverlays(GamingOverlayService.this)){stopSelf();return;}
-        if(telemetry!=null)telemetry.sample(new DeviceStats(GamingOverlayService.this,wm.getDefaultDisplay().getRefreshRate()));
+        DeviceStats sample=new DeviceStats(GamingOverlayService.this,wm.getDefaultDisplay().getRefreshRate());
+        if(telemetry!=null)telemetry.sample(sample);
+        if(voice!=null)voice.observe(sample);
         if(expanded)refresh();
         handler.postDelayed(this,15000);
     }};
@@ -50,6 +53,8 @@ public class GamingOverlayService extends Service {
             wm=getSystemService(WindowManager.class);
             started=SystemClock.elapsedRealtime();
             telemetry=new SessionTelemetry(intent==null?null:intent.getStringExtra("game"));
+            String language=SmartAdvisor.prefs(this).getString("battle_voice","off");
+            if(!"off".equals(language))voice=new BattleVoice(this,"hi".equals(language));
             if(overlay)createPanel();
             active=true;
             handler.post(tick);
@@ -71,6 +76,13 @@ public class GamingOverlayService extends Service {
         panel.addView(handle,new LinearLayout.LayoutParams(dp(56),dp(56)));
         details=new LinearLayout(this);details.setOrientation(LinearLayout.VERTICAL);details.setPadding(dp(6),0,dp(6),dp(4));
         stats=label("",13);details.addView(stats);
+        if(voice!=null){
+            button("Coach: low health",()->cue("health"));
+            button("Coach: low ammo",()->cue("ammo"));
+            button("Coach: squad",()->cue("team"));
+            button("Coach: safe zone",()->cue("zone"));
+            button("Mute voice coach",()->{if(voice!=null){voice.close();voice=null;}});
+        }
         button("Change advice profile",()->{
             String current=SmartAdvisor.profile(this);
             SmartAdvisor.setProfile(this,"Balanced".equals(current)?"Performance":"Performance".equals(current)?"Cool & stable":"Balanced");refresh();
@@ -107,6 +119,10 @@ public class GamingOverlayService extends Service {
         });
         wm.addView(panel,lp);
     }
+    private void cue(String situation){
+        if(voice==null||!voice.ready()){Toast.makeText(this,"Voice muted or local speech unavailable",Toast.LENGTH_SHORT).show();return;}
+        voice.cue(situation);
+    }
     private void clamp(){
         android.graphics.Point size=new android.graphics.Point();wm.getDefaultDisplay().getSize(size);
         lp.x=Math.max(0,Math.min(lp.x,Math.max(0,size.x-dp(expanded?240:56))));
@@ -134,6 +150,7 @@ public class GamingOverlayService extends Service {
         handler.removeCallbacksAndMessages(null);
         if(active&&started>0)SmartAdvisor.prefs(this).edit().putLong("last_session_seconds",(SystemClock.elapsedRealtime()-started)/1000).apply();
         if(telemetry!=null)telemetry.finish(this);
+        if(voice!=null){voice.close();voice=null;}
         active=false;
         if(panel!=null&&wm!=null){try{wm.removeView(panel);}catch(RuntimeException ignored){}}
         stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
