@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.*;
 import android.content.pm.*;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -16,7 +17,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 public class MainActivity extends Activity {
-    private static final int BG = 0xff0b101a, CARD = 0xff172334, WHITE = 0xffeef5ff, MUTED = 0xffa9bbcd, GREEN = 0xff62f5bd;
+    private static final int BG = 0xfff4f3ef, CARD = 0xffffffff, WHITE = 0xff20262b, MUTED = 0xff52616a, GREEN = 0xff164c44;
     private static final int PICK_FILE = 42, PICK_FOLDER = 43;
 
     private LinearLayout body;
@@ -30,8 +31,8 @@ public class MainActivity extends Activity {
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable refresh = new Runnable() {
         public void run() {
-            if (page.equals("Home") || page.equals("Thermal")) render();
-            handler.postDelayed(this, 5000);
+            if ((page.equals("Home") || page.equals("Thermal")) && !GamingOverlayService.active) render();
+            handler.postDelayed(this, 30000);
         }
     };
 
@@ -41,6 +42,7 @@ public class MainActivity extends Activity {
         favoritesManager = new GameFavoritesManager(this);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         selectPage(getIntent());
         render();
     }
@@ -63,7 +65,7 @@ public class MainActivity extends Activity {
         super.onResume();
         render();
         handler.removeCallbacks(refresh);
-        handler.postDelayed(refresh, 5000);
+        handler.postDelayed(refresh, 30000);
     }
 
     @Override
@@ -103,7 +105,7 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(1);
         box.setPadding(dp(16), dp(13), dp(16), dp(13));
-        box.setBackground(shape(CARD, 16));
+        box.setBackground(shape(CARD, 6));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.bottomMargin = dp(10);
         body.addView(box, p);
@@ -115,9 +117,9 @@ public class MainActivity extends Activity {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
-        b.setTextColor(BG);
+        b.setTextColor(Color.WHITE);
         b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        b.setBackground(shape(GREEN, 12));
+        b.setBackground(shape(GREEN, 5));
         b.setMinHeight(dp(48));
         b.setOnClickListener(v -> action.run());
         return b;
@@ -157,8 +159,8 @@ public class MainActivity extends Activity {
             return insets.consumeSystemWindowInsets();
         });
 
-        root.addView(text("⚡ BOOSTKAR", 26, GREEN, true));
-        root.addView(text("PERFORMANCE  /  PRIVACY  /  HEALTH", 11, MUTED, true));
+        root.addView(text("Boostkar", 30, WHITE, true));
+        root.addView(text("Device care & game sessions", 14, MUTED, false));
 
         LinearLayout nav = new LinearLayout(this);
         for (String item : new String[]{"Home", "Gaming", "Thermal", "Privacy", "Scan"}) {
@@ -166,8 +168,8 @@ public class MainActivity extends Activity {
             b.setAllCaps(false);
             b.setTextSize(11);
             b.setText(item);
-            b.setTextColor(item.equals(page) ? BG : WHITE);
-            b.setBackground(shape(item.equals(page) ? GREEN : CARD, 10));
+            b.setTextColor(Color.WHITE);
+            b.setBackground(shape(item.equals(page) ? GREEN : CARD, 4));
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(44), 1);
             p.setMargins(dp(2), dp(8), dp(2), dp(8));
             nav.addView(b, p);
@@ -233,11 +235,11 @@ public class MainActivity extends Activity {
                 + "\nThermal Status: " + s.thermalLabel());
 
         section("Display Refresh Rate", String.format(Locale.US, "%.1f Hz • Hardware display rate (not game FPS)", s.refresh));
-        section("System Recommendations", s.advice());
+        section("Device Recommendations", s.advice());
         section("Adaptive Smart Advisor", SmartAdvisor.explain(this, s));
         section("Background Protection", ScanScheduler.enabled(this) ? "Daily checks enabled (Android decides timing)." : "Daily checks off. Enable in Scan.");
         action("Refresh Diagnostics", this::render);
-        action("Manage Storage Settings", () -> settings(Settings.ACTION_INTERNAL_STORAGE_SETTINGS));
+        action("Manage Storage", () -> settings(Settings.ACTION_INTERNAL_STORAGE_SETTINGS));
     }
 
     private List<ResolveInfo> launchable() {
@@ -248,20 +250,31 @@ public class MainActivity extends Activity {
     }
 
     private void gaming() {
-        DeviceStats s = stats();
-        section("Game Preparation & Advice", s.advice());
-        section("Adaptive Gaming Advisor", SmartAdvisor.explain(this, s));
-        action("Select Optimization Profile", this::chooseProfile);
+        DeviceStats d = stats();
+        section("Game Sessions", GamingOverlayService.active ? "A session is running. End it to save the report." : "Select a game to record battery, thermal pressure and available memory.");
+        if (!GamingOverlayService.active) {
+            action("Choose Game & Start Session", this::chooseGame);
+        } else {
+            action("End Session & Save Report", () -> {
+                stopService(new Intent(this, GamingOverlayService.class));
+                handler.postDelayed(this::render, 500);
+            });
+        }
 
-        section("Floating Gaming Panel", GamingOverlayService.active ? "Session is running. Use floating controls or stop here." : "Start a movable panel with live RAM, thermal, battery and display readings. Android may hide overlays in some games. No FPS meter.");
-        action("Start Floating Gaming Panel", this::startGamingPanel);
-        action("Stop Floating Session", () -> {
-            stopService(new Intent(this, GamingOverlayService.class));
-            Toast.makeText(this, "Stop requested", Toast.LENGTH_SHORT).show();
-        });
+        String voiceMode = SmartAdvisor.prefs(this).getString("battle_voice", "off");
+        section("Battle Voice Assistant", ("off".equals(voiceMode) ? "Off" : "hi".equals(voiceMode) ? "Hindi" : "English") + " • Automatic device alerts and user-selected tactical tips. Requires an installed offline speech voice; no game screen analysis. Changes apply to the next session.");
+        action("Set Battle Assistant Voice", this::chooseBattleVoice);
 
-        long last = SmartAdvisor.prefs(this).getLong("last_session_seconds", -1);
-        if (last >= 0) section("Last Session", last / 60 + " min " + last % 60 + " sec");
+        section("Adaptive Training", LearningProfile.summary(this));
+        action("Open Training Arena", () -> open(new Intent(this, TrainingArenaActivity.class)));
+        action("Reset Learned Profiles", () -> new AlertDialog.Builder(this)
+                .setTitle("Reset learning?")
+                .setMessage("Erase adaptive training and per-game thermal learning. Existing session reports are retained.")
+                .setPositiveButton("Reset", (x, y) -> {
+                    LearningProfile.reset(this);
+                    render();
+                })
+                .setNegativeButton("Cancel", null).show());
 
         // Favorite Games Section
         Set<String> favSet = favoritesManager.getFavorites();
@@ -288,59 +301,86 @@ public class MainActivity extends Activity {
 
         action("★ Manage Game Favorites", this::manageFavoritesDialog);
 
+        section("Current Device State", "Thermal: " + d.thermalLabel() + "\nDisplay: " + String.format(Locale.US, "%.0f Hz (not FPS)", d.refresh) + "\nBattery Saver: " + (d.powerSaver ? "On" : "Off"));
+        action("Select Advice Profile", this::chooseProfile);
+        section("Smart Recommendations", SmartAdvisor.explain(this, d));
+
         section("Performance & Comfort Tools", "Quick access to display rate, battery saver, and notification mute settings during gaming sessions.");
         action("Display Settings", () -> settings(Settings.ACTION_DISPLAY_SETTINGS));
         action("Battery Saver Settings", () -> settings(Settings.ACTION_BATTERY_SAVER_SETTINGS));
         action("Do Not Disturb Settings", () -> settings("android.settings.ZEN_MODE_SETTINGS"));
+        action("Compare Game Session Reports", this::chooseReport);
 
-        section("All Installed Apps", "Launch any visible launcher app installed on your device.");
-        action("Select & Launch Any App", () -> {
-            String[] labels = new String[allApps.size()];
-            for (int j = 0; j < labels.length; j++) {
-                labels[j] = allApps.get(j).loadLabel(getPackageManager()).toString();
-            }
-            if (labels.length == 0) {
-                Toast.makeText(this, "No visible apps found", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            new AlertDialog.Builder(this)
-                    .setTitle("Launch App")
-                    .setItems(labels, (d, n) -> {
-                        ActivityInfo a = allApps.get(n).activityInfo;
-                        open(new Intent(Intent.ACTION_MAIN)
-                                .addCategory(Intent.CATEGORY_LAUNCHER)
-                                .setClassName(a.packageName, a.name));
-                    }).show();
-        });
+        section("Measurement Integrity", "No fabricated FPS. For actual game frame timing use Android Platform Tools and SurfaceFlinger or Perfetto. Gaming sessions defer Boostkar's scheduled scans. Overlay-free mode avoids drawing over games.");
     }
 
-    private void chooseProfile() {
-        String[] names = {"Balanced", "Performance", "Cool & stable"};
-        new AlertDialog.Builder(this).setTitle("Advice Profile").setItems(names, (d, i) -> {
-            SmartAdvisor.setProfile(this, names[i]);
+    private void chooseBattleVoice() {
+        String[] labels = {"Off", "English (offline)", "Hindi (offline)"};
+        String[] values = {"off", "en", "hi"};
+        new AlertDialog.Builder(this).setTitle("Battle assistant voice").setItems(labels, (dialog, i) -> {
+            SmartAdvisor.prefs(this).edit().putString("battle_voice", values[i]).apply();
             render();
         }).show();
     }
 
-    private void askNotifications() {
-        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 61);
+    private void chooseGame() {
+        if (busy) {
+            Toast.makeText(this, "Finish the current file inspection first", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        List<ResolveInfo> apps = launchable();
+        apps.removeIf(a -> getPackageName().equals(a.activityInfo.packageName));
+        String[] labels = new String[apps.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = apps.get(i).loadLabel(getPackageManager()).toString();
+        if (labels.length == 0) {
+            Toast.makeText(this, "No visible apps", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Select game").setItems(labels, (dialog, i) -> {
+            ActivityInfo a = apps.get(i).activityInfo;
+            new AlertDialog.Builder(this).setTitle(labels[i]).setMessage("Overlay-free is recommended for lowest overhead. End the session from the notification or return to Boostkar.")
+                    .setPositiveButton("Start without overlay", (x, y) -> launchSession(a, false))
+                    .setNeutralButton("Start with overlay", (x, y) -> launchSession(a, true))
+                    .setNegativeButton("Cancel", null).show();
+        }).show();
     }
 
-    private void startGamingPanel() {
-        if (!Settings.canDrawOverlays(this)) {
-            new AlertDialog.Builder(this).setTitle("Allow floating panel?")
-                    .setMessage("Display over other apps is optional. Boostkar shows its own controls, does not read other app screens, and does not automate touches. After granting access, return and tap Start again.")
-                    .setPositiveButton("Open settings", (d, n) -> open(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))))
-                    .setNegativeButton("Cancel", null).show();
+    private void launchSession(ActivityInfo a, boolean overlay) {
+        if (GamingOverlayService.active) return;
+        if (overlay && !Settings.canDrawOverlays(this)) {
+            open(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+            Toast.makeText(this, "Grant access, then select your game again", Toast.LENGTH_LONG).show();
             return;
         }
         try {
-            startForegroundService(new Intent(this, GamingOverlayService.class));
-            Toast.makeText(this, "Gaming panel requested", Toast.LENGTH_SHORT).show();
+            startForegroundService(new Intent(this, GamingOverlayService.class).putExtra("game", a.packageName).putExtra("overlay", overlay));
+            startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(a.packageName, a.name));
         } catch (RuntimeException e) {
-            Toast.makeText(this, "Could not start panel", Toast.LENGTH_SHORT).show();
+            stopService(new Intent(this, GamingOverlayService.class));
+            Toast.makeText(this, "Could not launch session", Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private void chooseReport() {
+        Map<String, ?> values = SmartAdvisor.prefs(this).getAll();
+        List<String> games = new ArrayList<>();
+        for (String k : values.keySet())
+            if (k.startsWith("session_report:")) games.add(k.substring("session_report:".length()));
+        Collections.sort(games);
+        if (games.isEmpty()) {
+            Toast.makeText(this, "No completed sessions", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] labels = new String[games.size()];
+        for (int i = 0; i < games.size(); i++) {
+            String pkg = games.get(i);
+            try {
+                labels[i] = getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0)).toString();
+            } catch (Exception e) {
+                labels[i] = pkg.isEmpty() ? "Unassigned" : pkg;
+            }
+        }
+        new AlertDialog.Builder(this).setTitle("Compare sessions").setItems(labels, (dialog, i) -> new AlertDialog.Builder(this).setTitle(labels[i]).setMessage(SessionTelemetry.report(this, games.get(i))).setPositiveButton("Close", null).show()).show();
     }
 
     private void manageFavoritesDialog() {
@@ -453,30 +493,59 @@ public class MainActivity extends Activity {
         section(busy ? "Inspecting file…" : "Inspection Result", scanResult);
     }
 
+    private void chooseProfile() {
+        String[] names = {"Balanced", "Performance", "Cool & stable"};
+        new AlertDialog.Builder(this).setTitle("Advice profile").setItems(names, (d, i) -> {
+            SmartAdvisor.setProfile(this, names[i]);
+            render();
+        }).show();
+    }
+
+    private void askNotifications() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 61);
+    }
+
+    private void startGamingPanel() {
+        if (!Settings.canDrawOverlays(this)) {
+            new AlertDialog.Builder(this).setTitle("Allow floating panel?")
+                    .setMessage("Display over other apps is optional. Boostkar shows its own controls, does not read other app screens, and does not automate touches. After granting access, return and tap Start again.")
+                    .setPositiveButton("Open settings", (d, n) -> open(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))))
+                    .setNegativeButton("Cancel", null).show();
+            return;
+        }
+        try {
+            startForegroundService(new Intent(this, GamingOverlayService.class));
+            Toast.makeText(this, "Gaming panel requested", Toast.LENGTH_SHORT).show();
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "Could not start panel", Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private void backgroundScanControls() {
         SharedPreferences q = SmartAdvisor.prefs(this);
         section("Automatic Diagnostics", ScanScheduler.enabled(this) ? "Daily scan enabled. Runs when Android allows, with battery-not-low constraint." : "Daily scan disabled. Enable to schedule background checks.");
-        action(ScanScheduler.enabled(this) ? "Disable Daily Scans" : "Enable Daily Scans", () -> {
+        action(ScanScheduler.enabled(this) ? "Disable daily scans" : "Enable daily scans", () -> {
             if (ScanScheduler.enabled(this)) ScanScheduler.disable(this);
             else if (ScanScheduler.enable(this)) askNotifications();
             else Toast.makeText(this, "Could not schedule daily scans", Toast.LENGTH_SHORT).show();
             render();
         });
-        action("Allow Scan Notifications", this::askNotifications);
-        action("Request Background Scan Now", () -> Toast.makeText(this, ScanScheduler.now(this) ? "Scan queued; Android controls start time." : "Unable to queue scan", Toast.LENGTH_SHORT).show());
-        action("Cancel Queued or Running Manual Scan", () -> {
+        action("Allow scan notifications", this::askNotifications);
+        action("Request background scan now", () -> Toast.makeText(this, ScanScheduler.now(this) ? "Scan queued; Android controls start time." : "Unable to queue scan", Toast.LENGTH_SHORT).show());
+        action("Cancel queued or running manual scan", () -> {
             ScanScheduler.cancelNow(this);
             render();
         });
-        section("Automatic File Scope", q.getString("scan_folder", "").isEmpty() ? "No folder selected. Only device and permission checks run." : "One user-selected folder is authorized. Direct files only; bounded read-only checks.");
-        action("Choose Scan Folder", () -> {
+        section("Automatic file scope", q.getString("scan_folder", "").isEmpty() ? "No folder selected. Only device and permission checks run." : "One user-selected folder is authorized. Direct files only; bounded read-only checks.");
+        action("Choose scan folder", () -> {
             try {
                 startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), PICK_FOLDER);
             } catch (RuntimeException e) {
                 Toast.makeText(this, "Folder picker unavailable", Toast.LENGTH_SHORT).show();
             }
         });
-        action("Remove Folder Access", () -> {
+        action("Remove folder access", () -> {
             String old = q.getString("scan_folder", "");
             if (!old.isEmpty()) {
                 try {
@@ -488,8 +557,8 @@ public class MainActivity extends Activity {
             render();
         });
         long last = q.getLong("last_scan", 0);
-        section("Latest Background Report", last == 0 ? "No completed scan yet." : java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(last)) + "\n\n" + q.getString("last_report", ""));
-        action("Refresh Scan Report", this::render);
+        section("Latest background report", last == 0 ? "No completed scan yet." : java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(last)) + "\n\n" + q.getString("last_report", ""));
+        action("Refresh scan report", this::render);
     }
 
     private void saveFolder(Intent data) {
