@@ -27,11 +27,12 @@ final class SessionTelemetry {
         long seconds=(SystemClock.elapsedRealtime()-start)/1000;
         String report=String.format(Locale.US,"%d min %d sec • %d samples\nBattery: %s → %s\nBattery temperature: %s → %s; peak %s\nThermal stress (moderate or above): %d/%d valid samples\nPeak Android thermal level: %s\nMinimum available RAM: %s\nGame FPS: not measured.",
             seconds/60,seconds%60,samples,battery(startBattery),battery(endBattery),temp(startTemp),temp(endTemp),temp(peakTemp),stressed,thermalSamples,peakThermal<0?"Unavailable":String.valueOf(peakThermal),DeviceStats.gb(minRam));
+        LearningProfile.learnGame(c,game,thermalSamples,stressed);
         android.content.SharedPreferences p=SmartAdvisor.prefs(c);
         p.edit().putString("previous_"+key(),p.getString(key(),"No earlier session")).putString(key(),report).putString("last_game",game).apply();
     }
     static String report(Context c, String game){
         android.content.SharedPreferences p=SmartAdvisor.prefs(c);
-        return "Latest\n"+p.getString("session_report:"+game,"No completed session")+"\n\nPrevious\n"+p.getString("previous_session_report:"+game,"No earlier session");
+        return LearningProfile.gameAdvice(c,game)+"\n\nLatest\n"+p.getString("session_report:"+game,"No completed session")+"\n\nPrevious\n"+p.getString("previous_session_report:"+game,"No earlier session");
     }
 }
