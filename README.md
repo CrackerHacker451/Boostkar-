@@ -16,6 +16,10 @@ Clone https://github.com/CrackerHacker451/Boostkar-.git and open the root projec
 
 Opt in from Gaming → Set battle assistant voice (English or Hindi). The next session uses installed local Android text-to-speech voices only, if available. Device warnings are automatic (thermal, low RAM, low battery), sampled every 15 seconds with a 60-second warning cooldown. With the optional overlay, manually select low health, low ammo, squad or safe zone to hear a short tactical reminder. Mute in the panel or end the session to release speech resources. No microphone, screen capture, automatic enemy recognition, automatic firing, or game control. Tactical tips are based on user-selected context, not inferred HUD state. Install an offline speech voice in Android settings if required. Physical-device speech, audio mixing and performance need testing.
 
+### Adaptive learning and training arena
+
+Gaming → Open training arena starts a local synthetic 20-target exercise. Manual rounds update exponentially weighted accuracy and reaction time, and adapt the next target window within 450–2200 ms. Auto-fire demo acts only inside Boostkar's own arena, uses known synthetic target labels, and never trains the manual skill profile or sends touches to other apps. Voice feedback can be enabled in Gaming. The game session report also learns a weighted thermal-stress fraction per selected package from sessions with at least four valid thermal samples. It offers recommendations after two eligible sessions. Reset learned profiles erases the learned statistics, not existing session reports. No neural-network training or live third-party game screen recognition is implemented. No gameplay video is collected.
+
 ### A/B performance test
 
 Install Android Platform Tools, enable USB debugging, connect and authorize your own phone. Use Python 3 and replace the example package with the actual game package. Only one ADB device should be connected.
