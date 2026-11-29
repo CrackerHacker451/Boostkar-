@@ -67,6 +67,13 @@ final class BattleVoice implements AutoCloseable {
             default:say("Check cover, health and ammunition before moving.","आगे बढ़ने से पहले कवर, हेल्थ और गोलियां जांचें।");
         }
     }
+    void trainingTip(boolean missed){
+        long now=SystemClock.elapsedRealtime();
+        if(!ready||now-lastManualAt<5000)return;
+        lastManualAt=now;
+        if(missed)say("Focus on the next red target.","अगले लाल टारगेट पर ध्यान दें।");
+        else say("Blue targets are teammates. Hold fire.","नीले टारगेट टीम के हैं। फायर न करें।");
+    }
     @Override public void close(){
         closed=true;ready=false;main.removeCallbacksAndMessages(null);
         if(tts!=null){tts.stop();tts.shutdown();tts=null;}
